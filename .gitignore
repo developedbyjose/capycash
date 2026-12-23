@@ -1,0 +1,27 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.superpowers/
+
+# Local settings, credentials, and private financial exports
+.env
+.env.*
+!.env.example
+.openai/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*.json
+*.log
+*.sqlite
+*.sqlite3
+*.db
+/backups/
+/exports/
+capycash-backup-*.json
+talabuddy-backup-*.json
