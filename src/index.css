@@ -42,3 +42,10 @@
 @media(max-width:375px){.summary-card.featured{grid-template-columns:minmax(0,1fr) 80px}.featured-copy>strong{font-size:1.6rem}.featured-copy>p{font-size:.75rem}}
 /* Tablet sidebars leave too little room for three columns plus a mascot. */
 @media(min-width:681px) and (max-width:1200px){.summary-grid{grid-template-columns:1fr 1fr}.summary-card.featured{grid-column:1/-1}.featured-copy>strong{font-size:2rem}}
+/* Keep account access visible when the desktop sidebar is hidden. */
+.account-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:1px solid #dce5dd;border-radius:9px;color:#345d43;font-size:.8125rem;font-weight:600;white-space:nowrap}
+.account-link:focus-visible{outline:3px solid #6eae8a;outline-offset:3px}
+.account-panel{grid-column:1/-1}.account-email{overflow-wrap:anywhere}.sidebar-footer>div:nth-child(2){min-width:0}.sidebar-footer strong{overflow-wrap:anywhere}.google-signin{background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:4px;min-height:44px;font-family:Arial,sans-serif;font-weight:500}.google-signin:hover:not(:disabled){background:#f4f6f5}.google-signin svg{flex-shrink:0}.account-panel .notice p{margin-top:0}.session-loading{margin:24px;min-height:240px}
+@media(max-width:680px){.topbar-right>.local-badge{display:none}.account-link{padding:8px 10px}.account-panel .settings-actions{align-items:stretch}.account-panel .notice .btn{height:auto;white-space:normal;text-align:center}.account-panel{min-width:0}.account-email{word-break:break-word}}
+.pending-save{display:flex;align-items:center;justify-content:space-between;gap:16px}.pending-save p{margin:0}.pending-save .btn{flex-shrink:0}.global-error{flex-wrap:wrap}
+@media(max-width:680px){.pending-save{align-items:flex-start;flex-direction:column}.pending-save .btn{width:100%}}

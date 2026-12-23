@@ -4,11 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { CreditCard } from 'lucide-react'
 import { Button } from './ui/button'
-import { BalanceChangedError, savePayment } from '../db'
+import { BalanceChangedError } from '../db'
+import { useWorkspace } from '../workspace'
 import { dateSchema, formatMoney, moneyInput, remaining, toCentavos, today, type Bill, type Payment } from '../domain'
 
 type Values={amount:string;date:string}
 export function PaymentForm({bill,payment,payments,fullPayment=false,onClose,onBusyChange}:{bill:Bill;payment?:Payment;payments:Payment[];fullPayment?:boolean;onClose:()=>void;onBusyChange:(busy:boolean)=>void}) {
+ const { savePayment, revision } = useWorkspace()
+ const reviewedRevision = useRef(revision)
  const [error,setError]=useState('')
  const [newId]=useState(()=>crypto.randomUUID())
  const saving=useRef(false)
@@ -32,10 +35,10 @@ export function PaymentForm({bill,payment,payments,fullPayment=false,onClose,onB
   if(saving.current)return
   saving.current=true;onBusyChange(true);setError('')
   try{
-   await savePayment({id:payment?.id??newId,billId:bill.id,amount:toCentavos(values.amount),date:values.date},fullPayment?{requireFullBalance:true}:undefined)
+   await savePayment({id:payment?.id??newId,billId:bill.id,amount:toCentavos(values.amount),date:values.date},{requireFullBalance:fullPayment,expectedRevision:reviewedRevision.current})
    onClose()
   }catch(e){
-   if(e instanceof BalanceChangedError)setValue('amount',moneyInput(e.remaining),{shouldValidate:true})
+   if(e instanceof BalanceChangedError){setValue('amount',moneyInput(e.remaining),{shouldValidate:true});if(e.revision!==undefined)reviewedRevision.current=e.revision}
    setError(e instanceof Error?e.message:'Could not save your payment. Please try again.')
   }finally{saving.current=false;onBusyChange(false)}
  })

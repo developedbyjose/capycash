@@ -25,3 +25,5 @@ secrets*.json
 /exports/
 capycash-backup-*.json
 talabuddy-backup-*.json
+/supabase/.temp/
+/supabase/.branches/

@@ -9,6 +9,12 @@ Name combines a friendly capybara mascot with “cash.” Domain and trademark a
 MVP implemented: bills, partial payments, grouped reminders, calendar export,
 local persistence, backup/restore, and optional Demo sample.
 
+Optional cloud-account integration is implemented, with owner-isolated Supabase
+tables and transactional RPCs deployed to the CapyCash project. Google OAuth
+provider credentials and redirect configuration still need to be enabled before
+real Google login can work. These source changes are not deployed to the live
+website yet. See [the setup and verification notes](docs/supabase-setup.md).
+
 ## Run locally
 
 Requires Node.js 22.12+ (or Node 24).
@@ -17,6 +23,11 @@ Requires Node.js 22.12+ (or Node 24).
 npm ci
 npm run dev
 ```
+
+For account features, copy `.env.example` to `.env.local` and set the Supabase
+project URL and publishable key. With no configuration, guest mode still works.
+Only these public values belong in `VITE_*`; never add an admin/service key or
+Google client secret. Restart Vite after changing environment values.
 
 ```sh
 npm test
@@ -27,25 +38,53 @@ npm run preview
 Production output is `dist/`. For Vercel, select Vite, build with `npm run build`,
 and publish `dist/`. Routing uses URL hashes so no server rewrite is required.
 
+## Supabase tooling
+
+Supabase CLI 3.8.0 is pinned as a development dependency. After `npm ci`, run
+`npx --no-install supabase --version` or `npx --no-install supabase --help`.
+This installs tooling only; it does not create or link a hosted project.
+
+The Management API is an HTTPS service, not a separate install. CLI/API access
+requires authorization and network access to `api.supabase.com`. Store any
+`SUPABASE_ACCESS_TOKEN` in the Cloud environment secret settings, never in
+source control or a `VITE_*` variable. An MCP connection authorizes the plugin
+separately; it does not automatically log the local CLI in.
+
+The current Cloud configuration blocks that API domain and rejected a runtime
+network grant. An environment editor must allow `api.supabase.com` in its
+network settings before CLI/API account operations can be verified. The official
+Supabase plugin is connected and was used to deploy and verify the database;
+it does not transfer its authorization to the local CLI.
+
+See [the authentication, database, and debugging plan](docs/auth-database-observability-plan.md).
+
 ## Data and reminders
 
-Records are stored in IndexedDB on the current browser and origin. Export JSON
-backups from Settings before clearing browser data or switching devices/URLs.
-Restoring a valid backup replaces existing records after confirmation.
+Guest records are stored in IndexedDB on the current browser and origin. Signed-in
+records are stored separately in the account's cloud database, with online writes
+and a temporary in-memory view. No account records are copied to guest storage.
+Adding guest records to an account requires explicit confirmation and keeps the
+original device copy. Signing out returns to those guest records, which remain
+accessible to anyone using that browser. Export JSON backups from Settings before
+clearing browser data or switching devices/URLs. Restoring a valid backup replaces
+only the active workspace after confirmation.
 Calendar events are one-time snapshots; calendar apps control reminder delivery.
 The app does not make payments, connect banks, or send background push alerts.
 
 ## Verification
 
-29 automated tests cover centavo arithmetic, validation, date boundaries,
+Automated tests cover centavo arithmetic, validation, date boundaries,
 transactional payments and restores, persistence across reopen, and rendered
 React flows for adding/editing/duplicating bills and payment error handling. Full-payment confirmations recheck the current balance
 inside the transaction, block duplicate submissions, and keep the dialog open while saving.
 Manual payment forms validate the maximum remaining amount as you type.
 TypeScript checks and the production build pass. Offline assets are generated
-with Workbox. Actual 360px rendering, device installation, calendar notification
-delivery, and offline navigation have not been browser-verified because the
-managed preview relay timed out.
+with Workbox. Additional account tests cover session transitions, safe retries,
+source-record import consent, and stale cloud responses. Database checks cover
+owner isolation, atomic writes, imports and restores; a concurrent full-payment
+check records only one payment. Real Google OAuth and installed-PWA return flows
+still require provider setup and staging verification. Detailed evidence and
+remaining checks are in the setup notes.
 
 Known minor limits: paid details show duplicate Paid badges; calendar export
 for the extreme supported date December 31, 9999 has an invalid end date.
@@ -75,7 +114,8 @@ The featured card spans the grid on tablet widths so the mascot does not crowd b
 ## Public repository and sample data
 
 Demo bills, amounts, and test fixtures are fictional. Personal financial records
-are stored in the visitor's browser and are not part of this repository.
+are stored in the visitor's browser or their isolated cloud account and are not
+part of this repository.
 Do not commit exported backups, credentials, environment secrets, or private keys.
 The ignore rules exclude these files and the local Sites configuration.
 
