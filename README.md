@@ -64,6 +64,26 @@ Codex marketplace installation. Lifecycle hooks and automatic mode switching
 are not installed. No user-wide Codex configuration was changed.
 A new session opened in this folder may be needed for skill discovery.
 
+## Safe Git delivery skill
+
+The project skill is in `.agents/skills/safe-git-delivery/SKILL.md`; invoke it as
+`$safe-git-delivery` or ask to prepare a safe commit/push. It chooses `feat/` for
+new capabilities and `fix/` for bugs, scans exact staged files and outgoing commit
+history, and requires a separate privacy review. The helper never commits or pushes.
+
+Use an isolated Python environment outside the repository and install the pinned
+scanner with `python -m pip install -r .agents/skills/safe-git-delivery/requirements.txt`.
+Run its tests with that interpreter:
+
+```sh
+python -B -m unittest discover -s .agents/skills/safe-git-delivery/tests -v
+```
+
+No Git hooks or CI enforcement are installed. Missing scanner, incomplete history,
+or unresolved findings stop the skill's delivery workflow. False-positive exceptions
+must identify an exact file/blob/rule/line and a reviewed reason; real credentials
+must be removed and rotated rather than excepted.
+
 
 ## CapyCash balance mascot
 
