@@ -29,4 +29,8 @@ Take the first option that fully works:
 
 Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
 
+Before creating a task branch, committing, or pushing, read and follow
+`.agents/skills/safe-git-delivery/SKILL.md`. New feature branches use `feat/`;
+bug-fix branches use `fix/`. Preserve published branches and unrelated work.
+
 (Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
