@@ -12,7 +12,7 @@ export async function saveBill(input:Bill) {
  })
 }
 export class BalanceChangedError extends Error {
- constructor(public remaining:number){super('The remaining balance changed. Review the updated amount and confirm again.');this.name='BalanceChangedError'}
+ constructor(public remaining:number, public revision?:number){super('The remaining balance changed. Review the updated amount and confirm again.');this.name='BalanceChangedError'}
 }
 export async function savePayment(input:Payment, options?:{requireFullBalance?:boolean}) {
  const payment=paymentSchema.parse(input)

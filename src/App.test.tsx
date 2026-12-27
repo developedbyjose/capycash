@@ -107,7 +107,7 @@ it('confirms the remaining balance, records once, and removes full-payment actio
  expect(await db.payments.count()).toBe(2)
  expect((await db.payments.filter(p=>p.id!=='partial').first())?.amount).toBe(1100000)
  expect((await db.payments.filter(p=>p.id!=='partial').first())?.date).toBe('2026-11-24')
- expect(screen.queryByRole('button',{name:'Pay in full'})).toBeNull()
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Pay in full'})).toBeNull())
 })
 it('validates payment limits immediately and leaves rejected amounts unsaved',async()=>{
  await db.bills.put({id:'b',name:'Demo Credit Card',category:'Credit card',amount:1800000,dueDate:today(),notes:''})
