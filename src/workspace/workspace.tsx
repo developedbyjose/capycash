@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Session } from '@supabase/supabase-js'
 import * as guest from './db'
-import { billSchema, paymentSchema, parseBackup, type Backup, type Bill, type Payment } from './domain'
+import { billSchema, paymentSchema, parseBackup, type Backup, type Bill, type Payment } from '../domain'
 import { CloudWorkspace } from './cloud'
 import { accountClient, authReturnUrl, configured, initializeAuth, supabase } from './supabase'
 

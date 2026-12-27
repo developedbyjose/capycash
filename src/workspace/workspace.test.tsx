@@ -4,10 +4,10 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router-dom'
-import App from './App'
+import App from '../App'
 import { db } from './db'
 import { WorkspaceProvider, useWorkspace, type Workspace } from './workspace'
-import type { Bill } from './domain'
+import type { Bill } from '../domain'
 
 const auth = vi.hoisted(() => ({
  getSession: vi.fn(), signOut: vi.fn(), signInWithOAuth: vi.fn(), initializeAuth: vi.fn(),
@@ -49,8 +49,8 @@ function Probe() {
  </div>
 }
 function mount() { return render(<WorkspaceProvider><Probe/></WorkspaceProvider>) }
-async function emit(next: Session | null) {
- await act(async () => { auth.listener?.(next ? 'SIGNED_IN' : 'SIGNED_OUT', next) })
+async function emit(next: Session | null, event = next ? 'SIGNED_IN' : 'SIGNED_OUT') {
+ await act(async () => { auth.listener?.(event, next) })
 }
 async function ready() {
  await waitFor(() => expect(screen.getByTestId('records').textContent).toBe('A-record'))
@@ -159,7 +159,7 @@ it('ignores a late initial session after a newer account event', async () => {
 
 it('uses a refreshed token for the same account without losing its records', async () => {
  mount(); await ready()
- await emit(session('A', 'A-refreshed-token'))
+ await emit(session('A', 'A-refreshed-token'), 'TOKEN_REFRESHED')
  await act(async () => { await current.refresh() })
  expect(auth.accountClient).toHaveBeenLastCalledWith('A-refreshed-token')
  expect(screen.getByTestId('owner').textContent).toBe('A')

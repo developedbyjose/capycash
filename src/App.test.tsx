@@ -5,8 +5,8 @@ import { render, screen, waitFor, cleanup, within, act, fireEvent } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from './App'
-import { db } from './db'
-import * as storage from './db'
+import { db } from './workspace/db'
+import * as storage from './workspace/db'
 import { today } from './domain'
 beforeAll(()=>{HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};Element.prototype.scrollIntoView=function(){}})
 beforeEach(async()=>{await db.bills.clear();await db.payments.clear()})
@@ -14,14 +14,14 @@ afterEach(cleanup)
 it('lets a user add a bill, record a partial payment, edit it and duplicate a clean billing cycle',async()=>{
  const user=userEvent.setup()
  render(<MemoryRouter><App/></MemoryRouter>)
- await screen.findByText('Make room for a little clarity')
+ await screen.findByText('No bills yet')
  await user.click(screen.getByRole('button',{name:'Add your first bill'}))
  let dialog=screen.getByRole('dialog')
  await user.type(within(dialog).getByLabelText('Bill name'),'Demo Credit Card')
  await user.type(within(dialog).getByLabelText('Amount due (₱)'),'18000.00')
  await user.click(within(dialog).getByRole('button',{name:'Add bill'}))
  await screen.findByRole('button',{name:'View Demo Credit Card'})
- await user.click(screen.getByRole('button',{name:'Payment'}))
+ await user.click(screen.getByRole('button',{name:'Record payment'}))
  dialog=screen.getByRole('dialog')
  await user.type(within(dialog).getByLabelText('Payment amount (₱)'),'7000')
  await user.click(within(dialog).getByRole('button',{name:'Record payment'}))
@@ -52,17 +52,17 @@ it('shows upcoming reminders and calendar actions from the overview',async()=>{
  await db.bills.put({id:'b',name:'Internet',category:'Utilities',amount:10000,dueDate:today(),notes:''})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
  await screen.findByRole('button',{name:'View Internet'})
- expect(screen.getByRole('button',{name:'Add Internet to calendar'})).toBeTruthy()
  await user.click(screen.getByRole('button',{name:/bills needing attention/}))
  const dialog=screen.getByRole('dialog')
  expect(within(dialog).getByText('Due today')).toBeTruthy()
  expect(within(dialog).getByText('Internet')).toBeTruthy()
+ expect(within(dialog).getByRole('button',{name:'Add Internet to calendar'})).toBeTruthy()
 })
 
 it('requires an explicit payment date for the sample',async()=>{
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await screen.findByText('Make room for a little clarity')
- await user.click(screen.getByRole('button',{name:'Or try the Demo sample'}))
+ await screen.findByText('No bills yet')
+ await user.click(screen.getByRole('button',{name:'Add sample bill'}))
  expect((within(screen.getByRole('dialog')).getByLabelText('Actual payment date') as HTMLInputElement).value).toBe('')
 })
 it('shows restore failure inside the confirmation dialog',async()=>{
@@ -93,7 +93,7 @@ it('confirms the remaining balance, records once, and removes full-payment actio
  await db.bills.put({id:'b',name:'Demo Credit Card',category:'Credit card',amount:1800000,dueDate:today(),notes:''})
  await db.payments.put({id:'partial',billId:'b',amount:700000,date:today()})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await user.click(await screen.findByRole('button',{name:'Pay in full'}))
+ await user.click(await screen.findByRole('button',{name:'Record full payment'}))
  const dialog=screen.getByRole('dialog')
  const amount=within(dialog).getByLabelText('Payment amount (₱)') as HTMLInputElement
  expect(amount.value).toBe('11000.00');expect(amount.readOnly).toBe(true)
@@ -107,13 +107,13 @@ it('confirms the remaining balance, records once, and removes full-payment actio
  expect(await db.payments.count()).toBe(2)
  expect((await db.payments.filter(p=>p.id!=='partial').first())?.amount).toBe(1100000)
  expect((await db.payments.filter(p=>p.id!=='partial').first())?.date).toBe('2026-11-24')
- await waitFor(()=>expect(screen.queryByRole('button',{name:'Pay in full'})).toBeNull())
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Record full payment'})).toBeNull())
 })
 it('validates payment limits immediately and leaves rejected amounts unsaved',async()=>{
  await db.bills.put({id:'b',name:'Demo Credit Card',category:'Credit card',amount:1800000,dueDate:today(),notes:''})
  await db.payments.put({id:'partial',billId:'b',amount:700000,date:today()})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await user.click(await screen.findByRole('button',{name:'Payment'}))
+ await user.click(await screen.findByRole('button',{name:'Record payment'}))
  const dialog=screen.getByRole('dialog'),input=within(dialog).getByLabelText('Payment amount (₱)'),button=within(dialog).getByRole('button',{name:'Record payment'}) as HTMLButtonElement
  for(const invalid of ['11000.01','0','-1','1.001']){
   await user.clear(input);await user.type(input,invalid)
@@ -130,7 +130,7 @@ it('validates payment limits immediately and leaves rejected amounts unsaved',as
 it('canceling full payment records nothing',async()=>{
  await db.bills.put({id:'b',name:'Internet',category:'Utilities',amount:10000,dueDate:today(),notes:''})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await user.click(await screen.findByRole('button',{name:'Pay in full'}))
+ await user.click(await screen.findByRole('button',{name:'Record full payment'}))
  await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'}))
  expect(await db.payments.count()).toBe(0)
 })
@@ -138,7 +138,7 @@ it('canceling full payment records nothing',async()=>{
 it('requires review of the new balance after another payment changes an open full-payment dialog',async()=>{
  await db.bills.put({id:'b',name:'Internet',category:'Utilities',amount:10000,dueDate:today(),notes:''})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await user.click(await screen.findByRole('button',{name:'Pay in full'}))
+ await user.click(await screen.findByRole('button',{name:'Record full payment'}))
  const dialog=screen.getByRole('dialog')
  expect((within(dialog).getByLabelText('Payment amount (₱)') as HTMLInputElement).value).toBe('100.00')
  await act(async()=>{await storage.savePayment({id:'other',billId:'b',amount:1000,date:today()})})
@@ -171,7 +171,7 @@ it('shows full-payment storage errors without closing or saving',async()=>{
  await db.bills.put({id:'b',name:'Internet',category:'Utilities',amount:10000,dueDate:today(),notes:''})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
  await user.click(await screen.findByRole('button',{name:'View Internet'}))
- await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Pay in full'}))
+ await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Record full payment'}))
  const dialog=screen.getByRole('dialog'),button=within(dialog).getByRole('button',{name:'Confirm full payment'}) as HTMLButtonElement
  await waitFor(()=>expect(button.disabled).toBe(false))
  const spy=vi.spyOn(storage,'savePayment').mockRejectedValueOnce(new Error('Could not save'))
@@ -185,7 +185,7 @@ it('shows full-payment storage errors without closing or saving',async()=>{
 it('keeps full-payment confirmation open through every dismissal path while saving',async()=>{
  await db.bills.put({id:'b',name:'Internet',category:'Utilities',amount:10000,dueDate:today(),notes:''})
  const user=userEvent.setup();render(<MemoryRouter><App/></MemoryRouter>)
- await user.click(await screen.findByRole('button',{name:'Pay in full'}))
+ await user.click(await screen.findByRole('button',{name:'Record full payment'}))
  const dialog=screen.getByRole('dialog'),button=within(dialog).getByRole('button',{name:'Confirm full payment'}) as HTMLButtonElement
  await waitFor(()=>expect(button.disabled).toBe(false))
  const actualSave=storage.savePayment
@@ -210,4 +210,34 @@ it('keeps full-payment confirmation open through every dismissal path while savi
  expect(closeDisabled).toBe(true)
  expect(cancelPrevented).toBe(true)
  expect(stayedOpen).toBe(true)
+})
+
+it('puts overdue bills before upcoming bills on the overview',async()=>{
+ await db.bills.bulkPut([
+  {id:'future',name:'Future bill',category:'Utilities',amount:10000,dueDate:'9999-01-01',notes:''},
+  {id:'late',name:'Overdue bill',category:'Utilities',amount:10000,dueDate:'2000-01-01',notes:''},
+ ])
+ render(<MemoryRouter><App/></MemoryRouter>)
+ await screen.findByRole('button',{name:'View Overdue bill'})
+ expect(screen.getAllByRole('button',{name:/^View .*bill$/}).map(button=>button.getAttribute('aria-label'))).toEqual(['View Overdue bill','View Future bill'])
+})
+
+it('opens Bills with working search and filters without overview panels',async()=>{
+ await db.bills.bulkPut([
+  {id:'internet',name:'Internet',category:'Utilities',amount:10000,dueDate:'2000-01-01',notes:''},
+  {id:'rent',name:'Rent',category:'Utilities',amount:20000,dueDate:'9999-01-01',notes:''},
+ ])
+ const user=userEvent.setup()
+ render(<MemoryRouter initialEntries={['/bills']}><App/></MemoryRouter>)
+ await screen.findByRole('button',{name:'View Internet'})
+ expect(screen.queryByText('Total left to pay')).toBeNull()
+ expect(screen.queryByText('Your progress')).toBeNull()
+ expect(screen.queryByText('A LITTLE BUDDY TIP')).toBeNull()
+ await user.type(screen.getByLabelText('Search bills'),'Rent')
+ expect(screen.queryByRole('button',{name:'View Internet'})).toBeNull()
+ expect(screen.getByRole('button',{name:'View Rent'})).toBeTruthy()
+ await user.clear(screen.getByLabelText('Search bills'))
+ await user.click(screen.getByRole('button',{name:'Overdue'}))
+ expect(screen.getByRole('button',{name:'View Internet'})).toBeTruthy()
+ expect(screen.queryByRole('button',{name:'View Rent'})).toBeNull()
 })

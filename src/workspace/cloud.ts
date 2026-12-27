@@ -1,5 +1,5 @@
 import { BalanceChangedError } from './db'
-import { parseBackup, remaining, type Backup, type Payment } from './domain'
+import { parseBackup, remaining, type Backup, type Payment } from '../domain'
 
 export type CloudSnapshot = Backup & { revision: number }
 type RpcError = { code?: string; message?: string }
