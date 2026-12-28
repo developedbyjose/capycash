@@ -1,7 +1,14 @@
 node_modules/
 dist/
+.vite/
+.vite-temp/
 *.tsbuildinfo
+coverage/
+.vercel/
 .superpowers/
+
+# macOS metadata
+.DS_Store
 
 # Local settings, credentials, and private financial exports
 .env

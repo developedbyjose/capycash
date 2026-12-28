@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CreditCard } from 'lucide-react'
-import { Button } from './ui/button'
-import { BalanceChangedError } from '../db'
-import { useWorkspace } from '../workspace'
-import { dateSchema, formatMoney, moneyInput, remaining, toCentavos, today, type Bill, type Payment } from '../domain'
+import { Button } from '../../components/ui/button'
+import { BalanceChangedError } from '../../workspace/db'
+import { useWorkspace } from '../../workspace/workspace'
+import { dateSchema, formatMoney, moneyInput, remaining, toCentavos, today, type Bill, type Payment } from '../../domain'
 
 type Values={amount:string;date:string}
 export function PaymentForm({bill,payment,payments,fullPayment=false,onClose,onBusyChange}:{bill:Bill;payment?:Payment;payments:Payment[];fullPayment?:boolean;onClose:()=>void;onBusyChange:(busy:boolean)=>void}) {
@@ -43,7 +42,7 @@ export function PaymentForm({bill,payment,payments,fullPayment=false,onClose,onB
   }finally{saving.current=false;onBusyChange(false)}
  })
  return <form onSubmit={submit} noValidate>
-  <div className="payment-context"><CreditCard/><div><strong>{bill.name}</strong><p>Maximum payment: {formatMoney(available)}</p></div></div>
+  <p className="payment-context"><strong>{bill.name}</strong></p>
   <div className="field"><label htmlFor="payment-amount">Payment amount (₱)</label>
    <input id="payment-amount" {...register('amount')} inputMode="decimal" readOnly={fullPayment} autoFocus={!fullPayment} placeholder="0.00" aria-invalid={!!errors.amount} aria-describedby={errors.amount?'payment-limit payment-amount-error':'payment-limit'}/>
    <p className="payment-limit" id="payment-limit">{fullPayment?'This records the exact remaining balance.':`You can record up to ${formatMoney(available)}.`}</p>

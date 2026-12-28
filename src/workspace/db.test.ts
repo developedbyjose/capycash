@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db, saveBill, savePayment, removePayment, restoreBackup } from './db'
-import { remaining, type Bill } from './domain'
+import { remaining, type Bill } from '../domain'
 const bill: Bill={id:'b',name:'Demo Credit Card',category:'Credit card',amount:1800000,dueDate:'2026-11-26',notes:''}
 beforeEach(async()=>{await db.bills.clear();await db.payments.clear()})
 describe('transactional storage',()=>{

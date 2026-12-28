@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { billSchema, paymentSchema, parseBackup, remaining, type Bill, type Payment } from './domain'
+import { billSchema, paymentSchema, parseBackup, remaining, type Bill, type Payment } from '../domain'
 export const db = new Dexie('talabuddy') as Dexie & {bills:EntityTable<Bill,'id'>; payments:EntityTable<Payment,'id'>}
 db.version(1).stores({bills:'id, dueDate',payments:'id, billId, date'})
 export async function saveBill(input:Bill) {

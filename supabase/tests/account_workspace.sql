@@ -4,10 +4,15 @@ begin;
 insert into auth.users(id,email) values
  ('00000000-0000-4000-8000-0000000000a1','capycash-a@example.invalid'),
  ('00000000-0000-4000-8000-0000000000b2','capycash-b@example.invalid');
+insert into auth.sessions(id,user_id,created_at) values
+ ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-0000000000a1',clock_timestamp()),
+ ('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-0000000000b2',clock_timestamp());
 create function pg_temp.expect_error(query text, expected text) returns void language plpgsql as $$
+declare result jsonb;
 begin
  begin
-  execute query;
+  execute query into result;
+  if result ? 'code' and position(expected in result::text)>0 then return; end if;
  exception when others then
   if position(expected in sqlerrm)>0 then return; end if;
   raise exception 'Unexpected error: % (expected %)',sqlerrm,expected;
@@ -21,6 +26,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','',true);
 select pg_temp.expect_error('select public.capycash_snapshot()','CAPYCASH_AUTH_REQUIRED');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
+select set_config('request.jwt.claims','{"session_id":"00000000-0000-4000-8000-000000000011"}',true);
 do $$ begin
  assert (public.capycash_snapshot()->>'revision')::bigint=0;
  assert public.capycash_snapshot()->'bills'='[]'::jsonb;
@@ -39,8 +45,10 @@ select pg_temp.expect_error($q$select public.capycash_mutate('save_payment','{"o
 do $$ begin
  assert (public.capycash_snapshot()->>'revision')::bigint=3;
  assert jsonb_array_length(public.capycash_snapshot()->'payments')=2;
- assert (select sum(amount) from public.payments)=10000;
+ assert (select sum((p->>'amount')::bigint) from jsonb_array_elements(public.capycash_snapshot()->'payments') p)=10000;
 end $$;
+select pg_temp.expect_error('select * from public.bills','permission denied');
+select pg_temp.expect_error('select * from public.payments','permission denied');
 select pg_temp.expect_error($q$update public.bills set amount=1$q$,'permission denied');
 select pg_temp.expect_error($q$insert into public.payments(owner_id,id,bill_id,amount,payment_date) values('00000000-0000-4000-8000-0000000000a1','bypass','a-only',1,'2026-12-24')$q$,'permission denied');
 select pg_temp.expect_error($q$select public.capycash_mutate('save_payment','{"operationId":"fraction","payment":{"id":"fraction","billId":"a-only","amount":1.5,"date":"2026-12-24"}}',3)$q$,'CAPYCASH_INVALID_AMOUNT');
@@ -51,18 +59,19 @@ select public.capycash_mutate('import','{"operationId":"import","backup":{"versi
 select public.capycash_mutate('import','{"operationId":"import","backup":{"version":1,"bills":[{"id":"new-text-id","name":"Imported","category":"Utilities","amount":99,"dueDate":"2026-12-24","notes":""}],"payments":[{"id":"import-payment","billId":"new-text-id","amount":1,"date":"2026-12-24"}]}}',3);
 select pg_temp.expect_error($q$select public.capycash_mutate('import','{"operationId":"conflicting-import","backup":{"version":1,"bills":[{"id":"new-text-id","name":"Conflicting","category":"Utilities","amount":99,"dueDate":"2026-12-24","notes":""}],"payments":[]}}',4)$q$,'CAPYCASH_RECORD_CONFLICT');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',true);
+select set_config('request.jwt.claims','{"session_id":"00000000-0000-4000-8000-000000000022"}',true);
 do $$ begin
  assert public.capycash_snapshot()->'bills'='[]'::jsonb;
  assert public.capycash_snapshot()->'payments'='[]'::jsonb;
- assert (select count(*) from public.bills)=0;
- assert (select count(*) from public.payments)=0;
+
 end $$;
 select pg_temp.expect_error($q$select public.capycash_mutate('save_payment','{"operationId":"foreign-payment","payment":{"id":"forged","billId":"a-only","amount":1,"date":"2026-12-24"}}',0)$q$,'CAPYCASH_ORPHAN_PAYMENT');
 -- An extra browser-provided owner cannot alter the verified owner.
 select public.capycash_mutate('save_bill','{"operationId":"bill-b","owner_id":"00000000-0000-4000-8000-0000000000a1","bill":{"id":"a-only","name":"B own bill","category":"Other","amount":10,"dueDate":"2026-12-24","notes":""}}',0);
-do $$ begin assert (select count(*) from public.bills where owner_id='00000000-0000-4000-8000-0000000000a1')=0; assert (public.capycash_snapshot()->'bills'->0->>'name')='B own bill'; end $$;
+do $$ begin assert (public.capycash_snapshot()->'bills'->0->>'name')='B own bill'; end $$;
 select public.capycash_mutate('restore','{"operationId":"clear-b","backup":{"version":1,"bills":[],"payments":[]}}',1);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
+select set_config('request.jwt.claims','{"session_id":"00000000-0000-4000-8000-000000000011"}',true);
 do $$ begin
  assert jsonb_array_length(public.capycash_snapshot()->'bills')=2;
  assert jsonb_array_length(public.capycash_snapshot()->'payments')=3;

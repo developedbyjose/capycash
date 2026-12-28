@@ -1,8 +1,9 @@
 import { BalanceChangedError } from './db'
-import { parseBackup, remaining, type Backup, type Payment } from './domain'
+import { parseBackup, remaining, type Backup, type Payment } from '../domain'
+import { rateLimitError } from './rateLimit'
 
 export type CloudSnapshot = Backup & { revision: number }
-type RpcError = { code?: string; message?: string }
+type RpcError = { code?: string; message?: string; details?: string }
 export type Rpc = (name: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: RpcError | null }>
 
 export function parseSnapshot(value: unknown): CloudSnapshot {
@@ -25,7 +26,7 @@ export class CloudWorkspace {
   this.check()
   const { data, error } = await this.rpc('capycash_snapshot')
   this.check()
-  if (error) throw new Error('Could not load your account. Check your connection and try again.')
+  if (error) throw rateLimitError(error)??new Error('Could not load your account. Check your connection and try again.')
   const next = parseSnapshot(data)
   if (!this.snapshot || next.revision >= this.snapshot.revision) this.snapshot = next
   return this.snapshot
@@ -47,6 +48,7 @@ export class CloudWorkspace {
   if (!this.snapshot) throw new Error('Wait for your account records to load before saving.')
   const signature = JSON.stringify({ action, payload })
   if (this.pending && this.pending.signature !== signature) throw new Error('A previous save needs confirmation. Retry that save before making another change.')
+  const wasUnconfirmed=Boolean(this.pending)
   const attempt = this.pending ?? { signature, action, payload, operationId: crypto.randomUUID(), revision: expectedRevision ?? this.snapshot.revision }
   this.pending = attempt
   let response: Awaited<ReturnType<Rpc>>
@@ -57,6 +59,8 @@ export class CloudWorkspace {
   }
   this.check()
   if (response.error) {
+   const limited=rateLimitError(response.error)
+   if(limited){if(!wasUnconfirmed)this.pending=undefined;throw limited}
    // PostgreSQL rejections roll back; transport failures may follow a committed write.
    if (/^(?:22|23|40|42|P0)/.test(response.error.code ?? '')) {
     this.pending = undefined

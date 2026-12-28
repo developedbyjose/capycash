@@ -3,18 +3,20 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import type { Workspace } from './workspace'
-import App from './App'
-import { BalanceChangedError } from './db'
+import type { Workspace } from '../../workspace/workspace'
+import App from '../../App'
+import { BalanceChangedError } from '../../workspace/db'
 
 const state=vi.hoisted(()=>({workspace:null as Workspace|null}))
-vi.mock('./workspace',()=>({useWorkspace:()=>state.workspace!}))
+vi.mock('../../workspace/workspace',()=>({useWorkspace:()=>state.workspace!}))
 const bill={id:'private-a',name:'Account A private bill',category:'Utilities' as const,amount:10000,dueDate:'2026-12-25',notes:''}
 function workspace(overrides:Partial<Workspace>={}):Workspace {
  return {
   revision:7,data:{bills:[],payments:[],error:''},user:{id:'account-a',email:'account-a@example.test'},checking:false,
   configured:true,authBusy:false,authError:'',unconfirmedSave:false,checkLastSave:vi.fn(async()=>{}),guestCounts:{bills:2,payments:3},
   signIn:vi.fn(async()=>{}),signOut:vi.fn(async()=>{}),refresh:vi.fn(async()=>{}),
+  deletionReady:false,deletionUncertain:false,accountDeleted:false,
+  beginAccountDeletion:vi.fn(async()=>{}),deleteAccount:vi.fn(async()=>{}),cancelAccountDeletion:vi.fn(),
   saveBill:vi.fn(async()=>{}),savePayment:vi.fn(async()=>{}),removePayment:vi.fn(async()=>{}),
   restoreBackup:vi.fn(async()=>{}),importGuest:vi.fn(async()=>{}),saveDemo:vi.fn(async()=>{}),
   exportBackup:vi.fn(async()=>({version:1 as const,bills:[],payments:[]})),
@@ -47,7 +49,7 @@ it('clears the previous account’s open financial dialog when the account chang
  view.rerender(app('/bills'))
  expect(screen.queryByRole('dialog')).toBeNull()
  expect(screen.queryByText(bill.name)).toBeNull()
- expect(screen.getByRole('status').textContent).toContain('Opening your personal space')
+ expect(screen.getByRole('status').textContent).toContain('Loading records')
  state.workspace=workspace({user:{id:'account-b',email:'account-b@example.test'},data:{bills:[{...bill,id:'b',name:'Account B bill'}],payments:[],error:''}})
  view.rerender(app('/bills'))
  expect(screen.getByRole('button',{name:'View Account B bill'})).toBeTruthy()
@@ -155,7 +157,7 @@ it('keeps the demo save bound to the revision when its form opened',async()=>{
  await user.type(within(dialog).getByLabelText('Actual payment date'),'2026-12-24')
  state.workspace={...state.workspace!,revision:8}
  view.rerender(app())
- await user.click(within(dialog).getByRole('button',{name:'Add Demo sample'}))
+ await user.click(within(dialog).getByRole('button',{name:'Add sample bill'}))
  expect(state.workspace!.saveDemo).toHaveBeenCalledWith(expect.objectContaining({name:'Demo Credit Card'}),expect.objectContaining({date:'2026-12-24'}),7)
 })
 
@@ -163,7 +165,7 @@ it('submits an open payment against its original revision after a background ref
  const save=vi.fn(async()=>{})
  state.workspace=workspace({revision:0,data:{bills:[bill],payments:[],error:''},savePayment:save})
  const user=userEvent.setup(),view=render(app('/bills'))
- await user.click(screen.getByRole('button',{name:'Payment'}))
+ await user.click(screen.getByRole('button',{name:'Record payment'}))
  const dialog=screen.getByRole('dialog')
  await user.type(within(dialog).getByLabelText('Payment amount (₱)'),'50.00')
  state.workspace={...state.workspace!,revision:1}
@@ -178,7 +180,7 @@ it('requires explicit confirmation of a server-revised full-payment balance and 
  const save=vi.fn().mockRejectedValueOnce(new BalanceChangedError(7500,1)).mockResolvedValueOnce(undefined)
  state.workspace=workspace({revision:0,data:{bills:[bill],payments:[],error:''},savePayment:save})
  const user=userEvent.setup(),view=render(app('/bills'))
- await user.click(screen.getByRole('button',{name:'Pay in full'}))
+ await user.click(screen.getByRole('button',{name:'Record full payment'}))
  const dialog=screen.getByRole('dialog'),submit=within(dialog).getByRole('button',{name:'Confirm full payment'}) as HTMLButtonElement
  await waitFor(()=>expect(submit.disabled).toBe(false))
  await user.click(submit)
@@ -202,5 +204,67 @@ it('does not present a failed first account load as zero bills or a settled bala
  expect(screen.getByRole('alert').textContent).toContain('Account unavailable')
  expect(screen.getByRole('status').textContent).toContain('could not be loaded')
  expect(screen.queryByText('You’re all caught up')).toBeNull()
- expect(screen.queryByText('Make room for a little clarity')).toBeNull()
+ expect(screen.queryByText('No bills yet')).toBeNull()
+})
+
+it.each([true,false])('keeps backup and storage warnings visible with signed-in=%s',signedIn=>{
+ state.workspace=workspace({user:signedIn?{id:'account-a',email:'account-a@example.test'}:null})
+ render(app())
+ expect(screen.getByText(/Import replaces .* records after confirmation/)).toBeTruthy()
+ expect(screen.getByText(/Export a backup first to keep a copy/)).toBeTruthy()
+ expect(screen.getByText(/Keep exported financial records somewhere private/)).toBeTruthy()
+ expect(screen.getByText(/Exported events don’t update when bills change/)).toBeTruthy()
+ expect(screen.getAllByText(/Account records require internet access/).length).toBeGreaterThan(0)
+ if(signedIn){
+  expect(screen.getByText(/Signing out opens this device’s separate local records/)).toBeTruthy()
+  expect(screen.getByText(/They stay separate until you add them/)).toBeTruthy()
+ }else{
+  expect(screen.getByText(/Clearing browser data, using private browsing, or changing devices/)).toBeTruthy()
+ }
+})
+
+it('reviews the account and exclusions, offers export, and requires Google before final deletion',async()=>{
+ const user=userEvent.setup(),view=render(app())
+ expect(screen.getByRole('link',{name:'Email for account deletion help'}).getAttribute('href')).toContain('developedbyjose@gmail.com')
+ await user.click(screen.getByRole('button',{name:'Delete account'}))
+ let dialog=screen.getByRole('dialog')
+ expect(dialog.textContent).toContain('account-a@example.test')
+ expect(dialog.textContent).toContain('Device records, downloaded backups, calendar events, and your Google account are not deleted')
+ expect(within(dialog).getByRole('button',{name:'Export backup'})).toBeTruthy()
+ expect(within(dialog).queryByRole('button',{name:'Permanently delete my account and cloud records'})).toBeNull()
+ await user.click(within(dialog).getByRole('button',{name:'Continue with Google'}))
+ expect(state.workspace!.beginAccountDeletion).toHaveBeenCalledTimes(1)
+ expect(state.workspace!.deleteAccount).not.toHaveBeenCalled()
+ state.workspace={...state.workspace!,deletionReady:true}
+ view.rerender(app())
+ dialog=screen.getByRole('dialog')
+ expect(state.workspace.deleteAccount).not.toHaveBeenCalled()
+ await user.click(within(dialog).getByRole('button',{name:'Permanently delete my account and cloud records'}))
+ expect(state.workspace.deleteAccount).toHaveBeenCalledTimes(1)
+})
+
+it('lets the user cancel after returning from Google without deleting anything',async()=>{
+ state.workspace=workspace({deletionReady:true})
+ const user=userEvent.setup();render(app())
+ await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'}))
+ expect(state.workspace.cancelAccountDeletion).toHaveBeenCalledOnce()
+ expect(state.workspace.deleteAccount).not.toHaveBeenCalled()
+ expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps failures in the deletion dialog with the manual fallback and never announces success',async()=>{
+ state.workspace=workspace({deletionReady:true,deleteAccount:vi.fn(async()=>{throw new Error('Deletion could not be confirmed.')})})
+ const user=userEvent.setup();render(app())
+ const dialog=screen.getByRole('dialog')
+ await user.click(within(dialog).getByRole('button',{name:'Permanently delete my account and cloud records'}))
+ expect(within(dialog).getByRole('alert').textContent).toContain('could not be confirmed')
+ expect(within(dialog).getByRole('link',{name:'Email for account deletion help'})).toBeTruthy()
+ expect(screen.queryByText('Your CapyCash account and cloud records were deleted. Device records are unchanged.')).toBeNull()
+})
+
+it('offers the manual fallback without exposing Delete account in guest mode',()=>{
+ state.workspace=workspace({user:null})
+ render(app())
+ expect(screen.queryByRole('button',{name:'Delete account'})).toBeNull()
+ expect(screen.getByRole('link',{name:'Email for account deletion help'})).toBeTruthy()
 })

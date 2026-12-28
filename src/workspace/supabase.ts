@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { readDeletionIntent, writeDeletionIntent } from './deletionIntent'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -25,9 +26,14 @@ export function initializeAuth() {
   for (const name of ['code', 'error', 'error_code', 'error_description']) callback.searchParams.delete(name)
   callback.hash = '/settings'
   window.history.replaceState(null, '', callback.pathname + callback.search + callback.hash)
-  if (denied) throw new Error('Google sign-in was canceled or could not finish. Please try again.')
-  const { error } = await supabase.auth.exchangeCodeForSession(code!)
-  if (error) throw new Error('Google sign-in could not finish. Please try again in the browser where you started.')
+  if (denied) {writeDeletionIntent(null);throw new Error('Google sign-in was canceled or could not finish. Please try again.')}
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code!)
+  if (error) {writeDeletionIntent(null);throw new Error('Google sign-in could not finish. Please try again in the browser where you started.')}
+  const intent=readDeletionIntent()
+  if(intent){
+   if(data.session?.user.id!==intent.owner){writeDeletionIntent(null);throw new Error('Account changed. Account deletion was canceled.')}
+   writeDeletionIntent({...intent,returned:true})
+  }
  })()
 }
 
