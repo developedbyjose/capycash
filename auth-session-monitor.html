@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>CapyCash natural session expiry monitor</title>
+<h1>Natural session expiry and network recovery</h1>
+<p>Keep this tab open and visible. This monitor uses the normal auth client and does not change token expiry or network settings.</p>
+<p id="network"></p><p id="expiry"></p><pre id="events"></pre>
+<script type="module">
+import { supabase } from '/src/workspace/supabase.ts'
+const log = message => {
+ document.querySelector('#events').textContent += new Date().toISOString() + ' ' + message + '\n'
+}
+const network = () => { document.querySelector('#network').textContent = navigator.onLine ? 'Browser reports online' : 'Browser reports offline' }
+network()
+window.addEventListener('offline', () => { network(); log('OFFLINE event') })
+window.addEventListener('online', () => { network(); log('ONLINE event; waiting for normal SDK renewal') })
+supabase.auth.onAuthStateChange((event, session) => {
+ log(event + (session ? ' (session present)' : ' (no session)'))
+ document.querySelector('#expiry').textContent = session?.expires_at
+  ? 'Access token expires at ' + new Date(session.expires_at * 1000).toISOString()
+  : 'No active session; sign in to CapyCash first'
+ if (session && event === 'TOKEN_REFRESHED') {
+  setTimeout(async () => {
+   try {
+    const { error } = await supabase.rpc('capycash_snapshot')
+    log(error ? 'Authenticated RPC failed: ' + error.message : 'Authenticated hosted RPC succeeded after renewal')
+   } catch { log('Authenticated RPC network failure') }
+  }, 0)
+ }
+})
+await supabase.auth.initialize()
+log('Normal SDK initialized; no forced refresh or expiry changes')
+</script></html>

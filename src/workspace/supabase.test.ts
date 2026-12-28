@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { createElement } from 'react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { HashRouter, useLocation } from 'react-router-dom'
 
 let client: SupabaseClient | null = null
 afterEach(async () => {
+ cleanup()
  await client?.auth.dispose()
  client = null
  localStorage.clear()
@@ -21,6 +25,8 @@ it.each(['same account','different account','canceled'])('handles deletion reaut
  const pending={owner:'owner-a',challengeId:'00000000-0000-0000-0000-000000000001',expiresAt:Date.now()+600_000,returned:false,uncertain:false}
  sessionStorage.setItem('capycash-account-deletion',JSON.stringify(pending))
  window.history.replaceState(null,'',scenario==='canceled'?'/?error=access_denied':'/?code=test-code')
+ function CurrentRoute(){return createElement('p',{'data-testid':'route'},useLocation().pathname)}
+ render(createElement(HashRouter,null,createElement(CurrentRoute)))
  const {supabase,initializeAuth}=await import('./supabase')
  client=supabase
  await client!.auth.initialize()
@@ -35,6 +41,7 @@ it.each(['same account','different account','canceled'])('handles deletion reaut
  expect(exchange).toHaveBeenCalledTimes(scenario==='canceled'?0:1)
  expect(window.location.search).toBe('')
  expect(window.location.hash).toBe('#/settings')
+ await waitFor(()=>expect(screen.getByTestId('route').textContent).toBe('/settings'))
 })
 
 it.each(['already expired on reload', 'expires while the app is open'])(

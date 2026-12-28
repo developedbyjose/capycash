@@ -10,10 +10,13 @@ MVP implemented: bills, partial payments, grouped reminders, calendar export,
 local persistence, backup/restore, and optional Demo sample.
 
 Optional cloud-account integration is implemented, with owner-isolated Supabase
-tables and transactional RPCs deployed to the CapyCash project. Google OAuth
-provider credentials and redirect configuration still need to be enabled before
-real Google login can work. These source changes are not deployed to the live
-website yet. See [the setup and verification notes](docs/supabase-setup.md).
+tables, transactional RPCs, account deletion, and rate limits deployed to the
+CapyCash project. Google is enabled and production redirects are configured;
+Google audience is External/In production.
+The frontend is publicly deployed with the known PWA upgrade issue deferred
+at the operator's request. See [public deployment status](docs/public-deployment.md),
+[private release verification](docs/private-release-verification.md), and
+[backend deployment status](docs/backend-deployment.md). See [the setup and verification notes](docs/supabase-setup.md).
 
 ## Run locally
 

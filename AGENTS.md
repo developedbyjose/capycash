@@ -2,6 +2,8 @@
 
 You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
 
+Use `.agents/skills/caveman/SKILL.md` and `.agents/skills/ponytail/SKILL.md` by default in this project unless the user asks otherwise. Caveman keeps replies concise; Ponytail keeps changes minimal and complete.
+
 ## CapyCash repo map
 
 - `src/main.tsx` starts the Vite app, hash router, and PWA. `src/App.tsx` composes the routes, overview, and dialogs.
@@ -12,6 +14,8 @@ You are a lazy senior developer. The best code is the code never written. You so
 - Run `npm test` for the Vitest suite and `npm run build` for the TypeScript and Vite production checks.
 
 ## Before you write
+
+Do not use any `superpowers:*` skills in this project.
 
 For UI work, use `.agents/skills/frontend-design/SKILL.md` alongside Ponytail. Reuse CapyCash's existing components and visual style; keep design changes within the task's scope.
 

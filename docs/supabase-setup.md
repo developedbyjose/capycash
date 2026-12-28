@@ -11,19 +11,19 @@
 
 ## Database applied
 
-The new self-service deletion migration/function are **local only**, not applied
-to the hosted project. See [account deletion runbook](account-deletion-runbook.md)
-for the flow, manual fallback, local checks, and future deployment prerequisites.
-The [database-backed rate limits](rate-limiting.md) migration is also local only;
-it closes direct table-read access and adds per-account quotas to the public RPCs.
+The self-service deletion and database-backed rate-limit migrations, deletion
+function, and `APP_ORIGIN` were deployed on 2026-12-28. See
+[deployment evidence and remaining frontend checks](backend-deployment.md), the
+[account deletion runbook](account-deletion-runbook.md), and
+[database-backed rate limits](rate-limiting.md).
 
-Versioned migrations are in `supabase/migrations/`. The first two versions match
+Versioned migrations are in `supabase/migrations/`. All four versions match
 the remote migration history. The second migration fixes a parameter-name ambiguity
 found by the first rolled-back verification run.
 
 `public.bills` and `public.payments` use composite owner/record keys, ownership
-foreign keys, read policies, and revoked direct writes. After the pending rate-limit
-migration, direct reads are revoked too. Authenticated clients
+foreign keys, read policies, and revoked direct writes. Direct reads are revoked by the deployed rate-limit
+migration too. Authenticated clients
 call `capycash_snapshot()` and `capycash_mutate(action,payload,expected_revision)`.
 Private helpers use fixed search paths, explicit verified owner predicates, and
 account transaction locks. Private revision and operation-receipt tables have no
@@ -140,8 +140,8 @@ Export backups from the active workspace before destructive restore. An invalid
 restore rolls back without deleting existing records. Keep exports private.
 For account deletion, revoke/sign out sessions first and delete the Auth user
 through authorized Supabase administration; owner foreign keys cascade bills,
-payments, revision state, and receipts. This release has no in-app account-delete
-button. Guest records remain separate and require separate browser data removal
+payments, revision state, and receipts. The pending frontend includes an account-delete button; its backend is deployed,
+but real Google reauthentication/deletion verification remains open. Guest records remain separate and require separate browser data removal
 after exporting anything needed.
 
 An app rollback must preserve both the guest DB named `talabuddy` and cloud rows.
