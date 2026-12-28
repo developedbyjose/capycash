@@ -56,6 +56,11 @@ export function SettingsPanel({workspace,offline,backupBusy,report,onAddDeviceRe
    <p>To install CapyCash, choose “Install app” or “Add to Home Screen” in your browser where supported. Device records work offline after the app loads. Account records require internet access.</p>
   </section>
   <DeleteAccountPanel workspace={workspace} offline={offline} backupBusy={backupBusy} onExportBackup={onExportBackup}/>
+  <section className="panel settings-panel">
+   <h2>Privacy &amp; terms</h2>
+   <p>Read how CapyCash handles your information and the terms for using the app.</p>
+   <div className="settings-actions"><a className="btn btn-outline" href="/privacy.html">Privacy Policy</a><a className="btn btn-outline" href="/terms.html">Terms of Use</a></div>
+  </section>
   <section className="panel settings-panel demo-panel">
    <div><h2>Sample bill</h2><p>Add a Demo Credit Card bill with a partial payment. Your existing records are kept.</p></div>
    <Button variant="outline" onClick={onAddSampleBill}>Add sample bill</Button>

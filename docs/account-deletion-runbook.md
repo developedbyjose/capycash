@@ -1,8 +1,8 @@
 # Account deletion
 
-Status: implemented in this checkout, not deployed. Do not advertise the feature
-as available until the migration, function, and real Google sign-in checks pass
-on the approved deployment. Operator: [OPERATOR NAME]. Contact:
+Status: backend migrations and function deployed on 2026-12-28; frontend pending.
+See [deployment evidence and remaining checks](backend-deployment.md). Do not advertise
+the feature as available until real Google sign-in/deletion checks pass on the deployment. Project: CapyCash. Contact:
 developedbyjose@gmail.com.
 
 ## Self-service flow
@@ -77,14 +77,12 @@ Supabase Free allowance; exhausted quotas or outages can prevent completion.
    retention commitments remain in the draft policy/plan. No mailbox automation,
    scheduler, or automatic retention purge is implemented.
 
-## Before a separately approved deployment
+## Deployment configuration and remaining verification
 
-- Apply `20261228020159_account_deletion.sql` after the two existing migrations.
-  Then apply `20261228022016_account_rate_limits.sql`; see
-  [server-side limits](rate-limiting.md) for quotas and retry behavior.
-  The new schema must precede the new UI/function; the earlier setup document's
-  hosted migration history does not include this new migration yet.
-- Deploy `supabase/functions/delete-account`. Its pinned Deno import is
+- Applied `20261228075531_account_deletion.sql`, then
+  `20261228075537_account_rate_limits.sql` after the two existing migrations.
+  See [server-side limits](rate-limiting.md) for quotas and retry behavior.
+- Deployed `supabase/functions/delete-account` version 1. Its pinned Deno import is
   `@supabase/supabase-js@2.121.0`. `supabase/config.toml` disables gateway JWT
   verification because the handler verifies the user itself and SQL checks the
   live session. Do not remove those application checks.

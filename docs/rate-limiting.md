@@ -1,6 +1,7 @@
 # Server-side rate limits
 
-Implemented locally; not deployed. Uses the existing Supabase PostgreSQL database
+Deployed to Supabase on 2026-12-28; frontend pending. See
+[deployment evidence and remaining checks](backend-deployment.md). Uses the existing Supabase PostgreSQL database
 with no new service, dependency, scheduled job, or paid plan.
 
 | Operation | Shared allowance per account |
@@ -50,9 +51,8 @@ deletion failed or never started. Contact fallback stays available.
 
 ## Deployment order and verification
 
-Deployment remains separately authorized. Apply the deletion migration first,
-then `20261228022016_account_rate_limits.sql`, then the updated deletion function
-and frontend. The function fails closed against the earlier void preparation
+The deletion migration, `20261228075537_account_rate_limits.sql`, and updated
+deletion function are deployed in that order. Frontend deployment is still pending. The function fails closed against the earlier void preparation
 RPC. Do not deploy a frontend-only counter as a replacement for these checks.
 
 Local checks: `npm test`, `npm run build`, the Edge Deno type check, and all three
@@ -63,8 +63,7 @@ concurrency check sends ten readers/writers against their last available slots:
 each bucket allows one and rejects nine; only one bill and receipt are saved.
 
 Before release, verify real hosted HTTP 429/status/header behavior, window
-expiry, and Google deletion with disposable accounts. No hosted configuration or
-schema was changed during this implementation.
+expiry, and Google deletion with disposable accounts. Hosted database smoke checks passed; real HTTP quota behavior remains unverified.
 
 ## Scope
 
