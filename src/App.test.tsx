@@ -241,3 +241,22 @@ it('opens Bills with working search and filters without overview panels',async()
  expect(screen.getByRole('button',{name:'View Internet'})).toBeTruthy()
  expect(screen.queryByRole('button',{name:'View Rent'})).toBeNull()
 })
+
+it('sorts All bills unpaid first and Paid by latest recorded payment',async()=>{
+ const base={category:'Other' as const,amount:100,dueDate:'2026-12-28',notes:''}
+ await db.bills.bulkPut([
+  {...base,id:'a',name:'Older paid'}, {...base,id:'b',name:'Recent paid'},
+  {...base,id:'c',name:'Later unpaid',dueDate:'2026-12-30'}, {...base,id:'d',name:'Soon unpaid'},
+ ])
+ await db.payments.bulkPut([
+  {id:'older',billId:'a',amount:100,date:'2026-12-28',createdAt:'2026-12-28T09:00:00Z'},
+  {id:'newer',billId:'b',amount:100,date:'2026-01-01',createdAt:'2026-12-28T10:00:00Z'},
+ ])
+ const user=userEvent.setup()
+ render(<MemoryRouter initialEntries={['/bills']}><App/></MemoryRouter>)
+ await screen.findByRole('button',{name:'View Recent paid'})
+ const order=()=>screen.getAllByRole('button',{name:/^View (Older paid|Recent paid|Later unpaid|Soon unpaid)$/}).map(button=>button.getAttribute('aria-label'))
+ expect(order()).toEqual(['View Soon unpaid','View Later unpaid','View Recent paid','View Older paid'])
+ await user.click(screen.getByRole('button',{name:'Paid'}))
+ expect(order()).toEqual(['View Recent paid','View Older paid'])
+})

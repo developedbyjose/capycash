@@ -9,7 +9,7 @@ import { PaymentForm } from './features/payments/PaymentForm'
 import { SettingsPanel } from './features/settings/SettingsPanel'
 import { errorMessage } from './errorMessage'
 import { useWorkspace } from './workspace/workspace'
-import { today, addDays, displayDate, formatMoney, remaining, dueStatus, parseBackup, calendarEvent, downloadFile, type Backup } from './domain'
+import { sortBills, today, addDays, displayDate, formatMoney, remaining, dueStatus, parseBackup, calendarEvent, downloadFile, type Backup } from './domain'
 
 type ModalState=BillAction|{kind:'demo'}|{kind:'reminders'}|null
 
@@ -34,7 +34,7 @@ function WorkspaceApp({workspace}:{workspace:ReturnType<typeof useWorkspace>}) {
  useEffect(()=>{setSelected(null);setSearch('');setFilter('All bills')},[page])
  const unpaid=bills.filter(b=>remaining(b,payments)>0),overdue=unpaid.filter(b=>b.dueDate<date),soon=unpaid.filter(b=>b.dueDate>=date&&b.dueDate<=addDays(date,7)),settled=bills.filter(b=>remaining(b,payments)===0)
  const total=unpaid.reduce((sum,b)=>sum+remaining(b,payments),0),totalPaid=payments.reduce((sum,p)=>sum+p.amount,0)
- const visible=(page==='overview'?[...unpaid].sort((a,b)=>a.dueDate.localeCompare(b.dueDate)):bills).filter(b=>b.name.toLowerCase().includes(search.toLowerCase())&&(filter==='All bills'||filter==='Unpaid'&&remaining(b,payments)>0||filter==='Paid'&&remaining(b,payments)===0||filter==='Overdue'&&dueStatus(b,payments,date)==='Overdue'||filter==='Due soon'&&soon.some(x=>x.id===b.id)))
+ const visible=(page==='overview'?[...unpaid].sort((a,b)=>a.dueDate.localeCompare(b.dueDate)):sortBills(bills,payments)).filter(b=>b.name.toLowerCase().includes(search.toLowerCase())&&(filter==='All bills'||filter==='Unpaid'&&remaining(b,payments)>0||filter==='Paid'&&remaining(b,payments)===0||filter==='Overdue'&&dueStatus(b,payments,date)==='Overdue'||filter==='Due soon'&&soon.some(x=>x.id===b.id)))
  const selectedBill=bills.find(b=>b.id===selected)
  const report=(e:unknown)=>setError(errorMessage(e))
  const downloadBackup=async(guest=false)=>{try{const backup=await(guest?exportGuestBackup():exportBackup());downloadFile(`capycash-backup-${date}.json`,JSON.stringify(backup,null,2),'application/json');setNotice('Backup downloaded. Keep it somewhere safe.')}catch(e){report(e)}}
