@@ -3,8 +3,11 @@ export const categories = ['Credit card', 'Utilities', 'Loan', 'Subscription', '
 const validDate = (value:string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= '1900-01-01' && value <= '9999-12-31' && !Number.isNaN(Date.parse(`${value}T12:00:00Z`)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0,10) === value
 export const dateSchema = z.string().refine(validDate,'Enter a valid date')
 const money = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
-export const billSchema = z.object({id:z.string().min(1).max(100),name:z.string().trim().min(1,'Enter a name').max(100),category:z.enum(categories),amount:money,dueDate:dateSchema,notes:z.string().max(1000)})
-export const paymentSchema = z.object({id:z.string().min(1).max(100),billId:z.string().min(1).max(100),amount:money,date:dateSchema})
+const timestampSchema = z.iso.datetime({offset:true}).transform(value=>new Date(value).toISOString()).nullable().optional()
+const timestamps = {createdAt:timestampSchema,updatedAt:timestampSchema}
+const validTimestamps=(record:{createdAt?:string|null;updatedAt?:string|null})=>!record.createdAt||!record.updatedAt||record.updatedAt>=record.createdAt
+export const billSchema = z.object({...timestamps,id:z.string().min(1).max(100),name:z.string().trim().min(1,'Enter a name').max(100),category:z.enum(categories),amount:money,dueDate:dateSchema,notes:z.string().max(1000)}).refine(validTimestamps,'Update time cannot precede creation time')
+export const paymentSchema = z.object({...timestamps,id:z.string().min(1).max(100),billId:z.string().min(1).max(100),amount:money,date:dateSchema}).refine(validTimestamps,'Update time cannot precede creation time')
 export type Bill = z.infer<typeof billSchema>
 export type Payment = z.infer<typeof paymentSchema>
 export const backupSchema = z.object({version:z.literal(1),bills:z.array(billSchema),payments:z.array(paymentSchema)})
@@ -20,6 +23,19 @@ export function toCentavos(input:string):number {
 export const moneyInput=(amount:number)=>`${BigInt(amount)/100n}.${String(BigInt(amount)%100n).padStart(2,'0')}`
 export const formatMoney=(amount:number)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).formatToParts(BigInt(amount)/100n).map(part=>part.type==='fraction'?String(BigInt(amount)%100n).padStart(2,'0'):part.value).join('')
 export function remaining(bill:Bill,payments:Payment[]) {return bill.amount-payments.filter(p=>p.billId===bill.id).reduce((sum,p)=>sum+p.amount,0)}
+// Legacy records have no recorded time; their actual payment date is the best available fallback.
+export const paymentRecordedTime=(payment:Payment)=>Date.parse(payment.createdAt??`${payment.date}T00:00:00Z`)
+export const comparePayments=(a:Payment,b:Payment)=>paymentRecordedTime(b)-paymentRecordedTime(a)||a.id.localeCompare(b.id)
+export function sortBills(bills:Bill[],payments:Payment[]) {
+ const latest=new Map<string,number>()
+ for(const payment of payments)latest.set(payment.billId,Math.max(latest.get(payment.billId)??-Infinity,paymentRecordedTime(payment)))
+ const balances=new Map(bills.map(bill=>[bill.id,remaining(bill,payments)]))
+ return [...bills].sort((a,b)=>{
+  const aPaid=balances.get(a.id)===0,bPaid=balances.get(b.id)===0
+  if(aPaid!==bPaid)return aPaid?1:-1
+  return (aPaid?(latest.get(b.id)??0)-(latest.get(a.id)??0):a.dueDate.localeCompare(b.dueDate))||a.id.localeCompare(b.id)
+ })
+}
 export function paymentStatus(bill:Bill,payments:Payment[]) {const balance=remaining(bill,payments);return balance===0?'Paid':balance===bill.amount?'Unpaid':'Partially paid'}
 export function today() {const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}
 export function addDays(date:string,days:number) {const d=new Date(`${date}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}

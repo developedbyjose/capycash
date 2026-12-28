@@ -14,7 +14,10 @@ tables, transactional RPCs, account deletion, and rate limits deployed to the
 CapyCash project. Google is enabled and production redirects are configured;
 Google audience is External/In production.
 The frontend is publicly deployed with the known PWA upgrade issue deferred
-at the operator's request. See [public deployment status](docs/public-deployment.md),
+at the operator's request. Current URL:
+https://capycash.developedbyjose.workers.dev/.
+See [Cloudflare auth cutover](docs/cloudflare-auth-cutover.md),
+[earlier public deployment status](docs/public-deployment.md),
 [private release verification](docs/private-release-verification.md), and
 [backend deployment status](docs/backend-deployment.md). See [the setup and verification notes](docs/supabase-setup.md).
 

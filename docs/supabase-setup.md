@@ -147,3 +147,34 @@ after exporting anything needed.
 An app rollback must preserve both the guest DB named `talabuddy` and cloud rows.
 Disable cloud mutations or return to a compatible build; do not drop tables to
 roll back the UI. Keep the RPC contract compatible for old installed PWA clients.
+
+## Record timestamps and sorting
+
+`20261228153107_record_timestamps.sql` adds `created_at` and `updated_at` to
+all six app-owned tables. Existing rows retain NULL for unknown historical times;
+new normal writes receive database-controlled UTC timestamps. Update triggers
+preserve creation time. The migration preserves account guards, rate limits,
+revision checks, and operation receipts. The migration was applied to the hosted project on 2026-12-28 before the
+frontend deployment. Its local filename matches the recorded remote version.
+
+Bills and payment snapshots expose `createdAt` and `updatedAt` as UTC ISO strings.
+Guest IndexedDB version 2 adds the same fields, with NULL for old records.
+Backup version 1 remains supported: omitted or NULL timestamps mean unknown;
+valid timestamps are preserved through export, restore, and guest import.
+Importing matching existing IDs leaves their existing timestamps intact.
+Older installed clients can still save through the same RPC contract. Their old
+backup parsers may strip timestamps, so use an updated client for backup transfers
+when timestamp preservation matters. These fields are record metadata, not an
+immutable audit log: restored backups can supply historical timestamps.
+
+Bills & payments lists unpaid and partially paid bills by earliest due date,
+then fully paid bills by their latest recorded payment creation time. Paid uses
+the same payment order. Payment history also uses creation time, so recording a
+backdated payment places it first. Editing a payment does not make it newly
+recorded; deleting one recalculates balance and ordering. Unknown recorded times
+fall back to actual payment date at midnight UTC, then record ID for ties.
+Overview retains its existing due-date ordering.
+
+Local verification: load `supabase/tests/local-bootstrap.sql`, all migrations in
+filename order, and all other `supabase/tests/*.sql` with `psql -v ON_ERROR_STOP=1`
+on an empty disposable PostgreSQL database. Never run the bootstrap on hosted data.
