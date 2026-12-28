@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
+import {FunctionsHttpError} from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
 import { db } from './db'
@@ -11,6 +12,7 @@ import type { Bill } from '../domain'
 
 const auth = vi.hoisted(() => ({
  getSession: vi.fn(), signOut: vi.fn(), signInWithOAuth: vi.fn(), initializeAuth: vi.fn(),
+ invoke: vi.fn(),
  accountClient: vi.fn(), unsubscribe: vi.fn(),
  listener: undefined as undefined | ((event: string, session: Session | null) => void),
 }))
@@ -19,7 +21,7 @@ vi.mock('./supabase', () => ({
  initializeAuth: auth.initializeAuth,
  authReturnUrl: () => 'https://example.test/',
  accountClient: auth.accountClient,
- supabase: { auth: {
+ supabase: { functions: {invoke:auth.invoke}, auth: {
   getSession: auth.getSession, signOut: auth.signOut, signInWithOAuth: auth.signInWithOAuth,
   onAuthStateChange: (listener: typeof auth.listener) => {
    auth.listener = listener
@@ -57,6 +59,7 @@ async function ready() {
 }
 beforeEach(async () => {
  vi.clearAllMocks()
+ sessionStorage.clear()
  auth.listener = undefined
  auth.initializeAuth.mockResolvedValue(undefined)
  auth.getSession.mockResolvedValue({ data: { session: session('A') }, error: null })
@@ -64,6 +67,8 @@ beforeEach(async () => {
   auth.listener?.('SIGNED_OUT', null)
   return { error: null }
  })
+ auth.signInWithOAuth.mockResolvedValue({error:null})
+ auth.invoke.mockResolvedValue({data:{deleted:true},error:null})
  auth.accountClient.mockImplementation((token: string) => ({
   rpc: vi.fn(async () => ok(snapshot(token.startsWith('B') ? 'B-record' : 'A-record'))),
  }))
@@ -164,4 +169,123 @@ it('uses a refreshed token for the same account without losing its records', asy
  expect(auth.accountClient).toHaveBeenLastCalledWith('A-refreshed-token')
  expect(screen.getByTestId('owner').textContent).toBe('A')
  expect(screen.getByTestId('records').textContent).toBe('A-record')
+})
+
+it('starts deletion with a server challenge and a new Google sign-in, never deleting during the redirect',async()=>{
+ const rpc=vi.fn(async(name:string)=>name==='capycash_begin_account_deletion'?ok({challengeId:'00000000-0000-4000-8000-000000000011',expiresAt:Date.now()+600000}):ok(snapshot('A-record')))
+ auth.accountClient.mockReturnValue({rpc})
+ mount();await ready()
+ await act(async()=>{await current.beginAccountDeletion()})
+ expect(rpc).toHaveBeenCalledWith('capycash_begin_account_deletion')
+ expect(auth.signInWithOAuth).toHaveBeenCalledWith({provider:'google',options:{redirectTo:'https://example.test/',scopes:'openid email profile',queryParams:{prompt:'select_account'}}})
+ expect(current.deletionReady).toBe(false)
+ expect(auth.invoke).not.toHaveBeenCalled()
+})
+
+function pendingDeletion(owner='A',uncertain=false){
+ sessionStorage.setItem('capycash-account-deletion',JSON.stringify({owner,challengeId:'00000000-0000-4000-8000-000000000011',expiresAt:Date.now()+600000,returned:true,uncertain}))
+}
+
+it('requires final confirmation after OAuth and preserves guest records after verified deletion',async()=>{
+ pendingDeletion()
+ await db.bills.put(bill('Device copy'))
+ mount();await ready()
+ expect(current.deletionReady).toBe(true)
+ expect(auth.invoke).not.toHaveBeenCalled()
+ await act(async()=>{await current.deleteAccount()})
+ expect(auth.invoke).toHaveBeenCalledWith('delete-account',{body:{challengeId:'00000000-0000-4000-8000-000000000011',confirmation:'DELETE'},headers:{Authorization:'Bearer A-token'}})
+ expect(screen.getByTestId('owner').textContent).toBe('guest')
+ expect(current.accountDeleted).toBe(true)
+ expect(await db.bills.get('Device copy')).toBeTruthy()
+ expect(sessionStorage.getItem('capycash-account-deletion')).toBeNull()
+})
+
+it('cancels a deletion intent when OAuth returns a different account',async()=>{
+ pendingDeletion('B')
+ mount();await ready()
+ expect(current.deletionReady).toBe(false)
+ await act(async()=>{await expect(current.deleteAccount()).rejects.toThrow(/sign in again/i)})
+ expect(auth.invoke).not.toHaveBeenCalled()
+})
+
+it('does not send an expired deletion confirmation',async()=>{
+ pendingDeletion()
+ const pending=JSON.parse(sessionStorage.getItem('capycash-account-deletion')!)
+ sessionStorage.setItem('capycash-account-deletion',JSON.stringify({...pending,expiresAt:Date.now()-1}))
+ mount();await ready()
+ expect(current.deletionReady).toBe(false)
+ await act(async()=>{await expect(current.deleteAccount()).rejects.toThrow(/sign in again/i)})
+ expect(auth.invoke).not.toHaveBeenCalled()
+})
+
+it('keeps verified deletion success if browser sign-out throws',async()=>{
+ pendingDeletion()
+ auth.signOut.mockRejectedValueOnce(new Error('browser cleanup failed'))
+ mount();await ready()
+ await act(async()=>{await current.deleteAccount()})
+ expect(current.accountDeleted).toBe(true)
+ expect(screen.getByTestId('owner').textContent).toBe('guest')
+ expect(current.authError).toMatch(/account was deleted/i)
+})
+
+it('retains an uncertain result and blocks further mutations, without treating auth failure as deletion',async()=>{
+ pendingDeletion()
+ auth.invoke.mockResolvedValue({data:null,error:new Error('response lost')})
+ mount();await ready()
+ await act(async()=>{await expect(current.deleteAccount()).rejects.toThrow(/could not be confirmed/i)})
+ expect(current.accountDeleted).toBe(false)
+ expect(screen.getByTestId('owner').textContent).toBe('A')
+ await act(async()=>{await expect(current.saveBill(bill('Unsafe retry'))).rejects.toThrow(/deletion/i)})
+ expect(JSON.parse(sessionStorage.getItem('capycash-account-deletion')!).uncertain).toBe(true)
+ expect(auth.signOut).not.toHaveBeenCalled()
+})
+
+it('blocks deletion reauthentication while a save is uncertain',async()=>{
+ auth.accountClient.mockReturnValue({rpc:async(name:string)=>{if(name==='capycash_mutate')throw new Error('lost');return ok(snapshot('A-record'))}})
+ mount();await ready()
+ await act(async()=>{await current.saveBill(bill('Pending')).catch(()=>{})})
+ await act(async()=>{await expect(current.beginAccountDeletion()).rejects.toThrow(/last save/i)})
+ expect(auth.signInWithOAuth).not.toHaveBeenCalled()
+})
+
+it('shows a retry message and does not start Google OAuth when deletion preparation is throttled',async()=>{
+ auth.accountClient.mockReturnValue({rpc:async(name:string)=>name==='capycash_begin_account_deletion'?{data:null,error:{code:'CAPYCASH_RATE_LIMITED',details:'40'}}:ok(snapshot('A-record'))})
+ mount();await ready()
+ await act(async()=>{await expect(current.beginAccountDeletion()).rejects.toThrow('Try again in 40 seconds')})
+ expect(auth.signInWithOAuth).not.toHaveBeenCalled()
+ expect(sessionStorage.getItem('capycash-account-deletion')).toBeNull()
+})
+
+it.each([false,true])('handles a throttled deletion without losing prior uncertainty: %s',async uncertain=>{
+ pendingDeletion('A',uncertain)
+ auth.invoke.mockResolvedValue({data:null,error:new FunctionsHttpError(new Response(JSON.stringify({code:'CAPYCASH_RATE_LIMITED',retryAfterSeconds:45,deletionNotStarted:true}),{status:429}))})
+ mount();await ready()
+ await act(async()=>{await expect(current.deleteAccount()).rejects.toThrow('Try again in 45 seconds')})
+ expect(current.deletionUncertain).toBe(uncertain)
+ expect(current.accountDeleted).toBe(false)
+ expect(JSON.parse(sessionStorage.getItem('capycash-account-deletion')!).uncertain).toBe(uncertain)
+ expect(screen.getByTestId('owner').textContent).toBe('A')
+ expect(auth.signOut).not.toHaveBeenCalled()
+})
+
+it('does not mistake an upstream 429 for proof that deletion never started',async()=>{
+ pendingDeletion()
+ auth.invoke.mockResolvedValue({data:null,error:new FunctionsHttpError(new Response('{}',{status:429}))})
+ mount();await ready()
+ await act(async()=>{await expect(current.deleteAccount()).rejects.toThrow('could not be confirmed')})
+ expect(current.deletionUncertain).toBe(true)
+ expect(current.accountDeleted).toBe(false)
+})
+
+it('does not clear or sign out B when deletion of A finishes after an account switch',async()=>{
+ pendingDeletion()
+ const deleting=deferred<{data:{deleted:boolean};error:null}>()
+ auth.invoke.mockReturnValue(deleting.promise)
+ mount();await ready()
+ let result!:Promise<void>
+ await act(async()=>{result=current.deleteAccount()})
+ await emit(session('B'))
+ await act(async()=>{deleting.resolve({data:{deleted:true},error:null});await result})
+ expect(screen.getByTestId('owner').textContent).toBe('B')
+ expect(auth.signOut).not.toHaveBeenCalled()
 })

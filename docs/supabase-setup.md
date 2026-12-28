@@ -11,12 +11,19 @@
 
 ## Database applied
 
-Versioned migrations are in `supabase/migrations/`. Their versions match the
-remote migration history. The second migration fixes a parameter-name ambiguity
+The new self-service deletion migration/function are **local only**, not applied
+to the hosted project. See [account deletion runbook](account-deletion-runbook.md)
+for the flow, manual fallback, local checks, and future deployment prerequisites.
+The [database-backed rate limits](rate-limiting.md) migration is also local only;
+it closes direct table-read access and adds per-account quotas to the public RPCs.
+
+Versioned migrations are in `supabase/migrations/`. The first two versions match
+the remote migration history. The second migration fixes a parameter-name ambiguity
 found by the first rolled-back verification run.
 
 `public.bills` and `public.payments` use composite owner/record keys, ownership
-foreign keys, read policies, and revoked direct writes. Authenticated clients
+foreign keys, read policies, and revoked direct writes. After the pending rate-limit
+migration, direct reads are revoked too. Authenticated clients
 call `capycash_snapshot()` and `capycash_mutate(action,payload,expected_revision)`.
 Private helpers use fixed search paths, explicit verified owner predicates, and
 account transaction locks. Private revision and operation-receipt tables have no

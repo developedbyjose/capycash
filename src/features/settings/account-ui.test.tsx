@@ -15,6 +15,8 @@ function workspace(overrides:Partial<Workspace>={}):Workspace {
   revision:7,data:{bills:[],payments:[],error:''},user:{id:'account-a',email:'account-a@example.test'},checking:false,
   configured:true,authBusy:false,authError:'',unconfirmedSave:false,checkLastSave:vi.fn(async()=>{}),guestCounts:{bills:2,payments:3},
   signIn:vi.fn(async()=>{}),signOut:vi.fn(async()=>{}),refresh:vi.fn(async()=>{}),
+  deletionReady:false,deletionUncertain:false,accountDeleted:false,
+  beginAccountDeletion:vi.fn(async()=>{}),deleteAccount:vi.fn(async()=>{}),cancelAccountDeletion:vi.fn(),
   saveBill:vi.fn(async()=>{}),savePayment:vi.fn(async()=>{}),removePayment:vi.fn(async()=>{}),
   restoreBackup:vi.fn(async()=>{}),importGuest:vi.fn(async()=>{}),saveDemo:vi.fn(async()=>{}),
   exportBackup:vi.fn(async()=>({version:1 as const,bills:[],payments:[]})),
@@ -219,4 +221,50 @@ it.each([true,false])('keeps backup and storage warnings visible with signed-in=
  }else{
   expect(screen.getByText(/Clearing browser data, using private browsing, or changing devices/)).toBeTruthy()
  }
+})
+
+it('reviews the account and exclusions, offers export, and requires Google before final deletion',async()=>{
+ const user=userEvent.setup(),view=render(app())
+ expect(screen.getByRole('link',{name:'Email for account deletion help'}).getAttribute('href')).toContain('developedbyjose@gmail.com')
+ await user.click(screen.getByRole('button',{name:'Delete account'}))
+ let dialog=screen.getByRole('dialog')
+ expect(dialog.textContent).toContain('account-a@example.test')
+ expect(dialog.textContent).toContain('Device records, downloaded backups, calendar events, and your Google account are not deleted')
+ expect(within(dialog).getByRole('button',{name:'Export backup'})).toBeTruthy()
+ expect(within(dialog).queryByRole('button',{name:'Permanently delete my account and cloud records'})).toBeNull()
+ await user.click(within(dialog).getByRole('button',{name:'Continue with Google'}))
+ expect(state.workspace!.beginAccountDeletion).toHaveBeenCalledTimes(1)
+ expect(state.workspace!.deleteAccount).not.toHaveBeenCalled()
+ state.workspace={...state.workspace!,deletionReady:true}
+ view.rerender(app())
+ dialog=screen.getByRole('dialog')
+ expect(state.workspace.deleteAccount).not.toHaveBeenCalled()
+ await user.click(within(dialog).getByRole('button',{name:'Permanently delete my account and cloud records'}))
+ expect(state.workspace.deleteAccount).toHaveBeenCalledTimes(1)
+})
+
+it('lets the user cancel after returning from Google without deleting anything',async()=>{
+ state.workspace=workspace({deletionReady:true})
+ const user=userEvent.setup();render(app())
+ await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'}))
+ expect(state.workspace.cancelAccountDeletion).toHaveBeenCalledOnce()
+ expect(state.workspace.deleteAccount).not.toHaveBeenCalled()
+ expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps failures in the deletion dialog with the manual fallback and never announces success',async()=>{
+ state.workspace=workspace({deletionReady:true,deleteAccount:vi.fn(async()=>{throw new Error('Deletion could not be confirmed.')})})
+ const user=userEvent.setup();render(app())
+ const dialog=screen.getByRole('dialog')
+ await user.click(within(dialog).getByRole('button',{name:'Permanently delete my account and cloud records'}))
+ expect(within(dialog).getByRole('alert').textContent).toContain('could not be confirmed')
+ expect(within(dialog).getByRole('link',{name:'Email for account deletion help'})).toBeTruthy()
+ expect(screen.queryByText('Your CapyCash account and cloud records were deleted. Device records are unchanged.')).toBeNull()
+})
+
+it('offers the manual fallback without exposing Delete account in guest mode',()=>{
+ state.workspace=workspace({user:null})
+ render(app())
+ expect(screen.queryByRole('button',{name:'Delete account'})).toBeNull()
+ expect(screen.getByRole('link',{name:'Email for account deletion help'})).toBeTruthy()
 })

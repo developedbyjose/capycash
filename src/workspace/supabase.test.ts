@@ -7,10 +7,34 @@ afterEach(async () => {
  await client?.auth.dispose()
  client = null
  localStorage.clear()
+ sessionStorage.clear()
+ window.history.replaceState(null,'','/')
  vi.useRealTimers()
  vi.unstubAllGlobals()
  vi.unstubAllEnvs()
  vi.resetModules()
+})
+
+it.each(['same account','different account','canceled'])('handles deletion reauthentication: %s',async scenario=>{
+ vi.stubEnv('VITE_SUPABASE_URL',`https://deletion-${scenario.replaceAll(' ','-')}.supabase.co`)
+ vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY','test-public-key')
+ const pending={owner:'owner-a',challengeId:'00000000-0000-0000-0000-000000000001',expiresAt:Date.now()+600_000,returned:false,uncertain:false}
+ sessionStorage.setItem('capycash-account-deletion',JSON.stringify(pending))
+ window.history.replaceState(null,'',scenario==='canceled'?'/?error=access_denied':'/?code=test-code')
+ const {supabase,initializeAuth}=await import('./supabase')
+ client=supabase
+ await client!.auth.initialize()
+ const exchange=vi.spyOn(client!.auth,'exchangeCodeForSession').mockResolvedValue({data:{session:{user:{id:scenario==='same account'?'owner-a':'owner-b'}}},error:null} as never)
+ if(scenario==='same account'){
+  await initializeAuth()
+  expect(JSON.parse(sessionStorage.getItem('capycash-account-deletion')!)).toEqual({...pending,returned:true})
+ }else{
+  await expect(initializeAuth()).rejects.toThrow()
+  expect(sessionStorage.getItem('capycash-account-deletion')).toBeNull()
+ }
+ expect(exchange).toHaveBeenCalledTimes(scenario==='canceled'?0:1)
+ expect(window.location.search).toBe('')
+ expect(window.location.hash).toBe('#/settings')
 })
 
 it.each(['already expired on reload', 'expires while the app is open'])(

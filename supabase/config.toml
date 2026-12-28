@@ -1,0 +1,5 @@
+project_id = "capycash"
+
+[functions.delete-account]
+# The handler verifies the user with Auth and the live session in Postgres.
+verify_jwt = false
